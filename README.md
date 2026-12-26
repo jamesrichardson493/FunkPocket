@@ -24,6 +24,8 @@ npm install
 npm run dev
 ```
 
+- **Live App (GitHub Pages):** https://jamesrichardson493.github.io/FunkPocket/
+- **Repository:** https://github.com/jamesrichardson493/FunkPocket
 - **Local URL:** `http://localhost:5176`
 - **Tests:** `npm test`
 - **Production Build:** `npm run build`
