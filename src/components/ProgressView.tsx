@@ -8,25 +8,26 @@ import {
   Upload,
 } from 'lucide-react';
 import type { ProgressState } from '../types/funk';
-import { ALL_ROUTINES, getRoutineById, PILLARS } from '../data/routines';
+import { ALL_LESSONS, getLessonById, PILLARS } from '../data/routines';
 import { exportProgressJson, importProgressJson } from '../utils/storage';
 import { formatTimeMMSS } from '../audio/metronomeMath';
 
 interface ProgressViewProps {
   progress: ProgressState;
   onImportProgress: (next: ProgressState) => void;
-  onSelectRoutineId: (routineId: string) => void;
+  onSelectLessonId: (lessonId: string) => void;
 }
 
 export function ProgressView({
   progress,
   onImportProgress,
-  onSelectRoutineId,
+  onSelectLessonId,
 }: ProgressViewProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [importMsg, setImportMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
-  const completedSet = new Set(progress.completedRoutineIds);
+  const completedSet = new Set(progress.completedLessonIds);
+  const masteredCount = ALL_LESSONS.filter((l) => completedSet.has(l.id)).length;
   const bestBpm = Object.values(progress.personalBests).reduce((a, b) => Math.max(a, b), 0);
   const totalMinutes = Math.round(progress.totalPracticeSec / 60);
 
@@ -48,7 +49,10 @@ export function ProgressView({
       const text = await file.text();
       const parsed = importProgressJson(text);
       onImportProgress(parsed);
-      setImportMsg({ kind: 'ok', text: `Imported ${parsed.completedRoutineIds.length} mastered routines.` });
+      setImportMsg({
+        kind: 'ok',
+        text: `Imported ${parsed.completedLessonIds.length} mastered lessons.`,
+      });
     } catch {
       setImportMsg({ kind: 'err', text: 'Could not parse backup JSON file.' });
     } finally {
@@ -62,12 +66,12 @@ export function ProgressView({
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div className="rounded-2xl border border-[#262033] bg-[#16131d] p-4 shadow-lg">
           <div className="flex items-center justify-between text-xs text-[#9b8db2]">
-            <span>Routines Mastered</span>
+            <span>Lessons Mastered</span>
             <CheckCircle2 className="h-4 w-4 text-emerald-400" />
           </div>
           <div className="mt-2 font-mono text-3xl font-bold text-white tabular-nums">
-            {progress.completedRoutineIds.length}
-            <span className="ml-1 text-base font-normal text-[#75688a]">/{ALL_ROUTINES.length}</span>
+            {masteredCount}
+            <span className="ml-1 text-base font-normal text-[#75688a]">/{ALL_LESSONS.length}</span>
           </div>
         </div>
 
@@ -110,7 +114,7 @@ export function ProgressView({
       {/* Per-Pillar Mastery Breakdown */}
       <section className="rounded-2xl border border-[#262033] bg-[#16131d] p-5 shadow-xl">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-bold text-white">Pillar Mastery (6 × 5 Routines)</h2>
+          <h2 className="text-base font-bold text-white">Pillar Mastery (6 × 20 Lessons)</h2>
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -152,15 +156,15 @@ export function ProgressView({
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {PILLARS.map((pillar) => {
-            const routines = ALL_ROUTINES.filter((r) => r.pillar === pillar.id);
-            const done = routines.filter((r) => completedSet.has(r.id)).length;
-            const pct = Math.round((done / Math.max(1, routines.length)) * 100);
+            const lessons = ALL_LESSONS.filter((l) => l.pillar === pillar.id);
+            const done = lessons.filter((l) => completedSet.has(l.id)).length;
+            const pct = Math.round((done / Math.max(1, lessons.length)) * 100);
             return (
               <div key={pillar.id} className="rounded-xl border border-[#241e31] bg-[#120f18] p-3.5">
                 <div className="mb-1.5 flex items-center justify-between">
                   <span className="text-sm font-semibold text-white">{pillar.title}</span>
                   <span className="font-mono text-xs font-bold text-[#c5bcd6] tabular-nums">
-                    {done}/{routines.length}
+                    {done}/{lessons.length}
                   </span>
                 </div>
                 <p className="mb-2.5 text-[11px] text-[#8d80a3]">{pillar.description}</p>
@@ -181,12 +185,12 @@ export function ProgressView({
         <h2 className="mb-3 text-base font-bold text-white">Recent Practice Log</h2>
         {progress.sessions.length === 0 ? (
           <p className="text-sm text-[#8d80a3]">
-            Complete a 10-minute session (or click &ldquo;Complete&rdquo; in Practice Studio) to start tracking your funk journey.
+            Practice a single lesson and check it off as mastered to start building your history.
           </p>
         ) : (
           <div className="divide-y divide-[#231d30]">
             {progress.sessions.slice(0, 12).map((session) => {
-              const routine = getRoutineById(session.routineId);
+              const lesson = getLessonById(session.lessonId);
               return (
                 <div
                   key={session.id}
@@ -194,18 +198,18 @@ export function ProgressView({
                 >
                   <div className="flex items-center gap-2.5">
                     <span className="rounded bg-[#231d30] px-2 py-0.5 font-mono text-[10px] font-bold text-orange-300">
-                      {session.routineId}
+                      {session.lessonId}
                     </span>
                     <button
                       type="button"
-                      onClick={() => onSelectRoutineId(session.routineId)}
+                      onClick={() => onSelectLessonId(session.lessonId)}
                       className="font-semibold text-white transition hover:text-orange-300"
                     >
-                      {routine?.title ?? session.routineId}
+                      {lesson ? lesson.title : session.lessonId}
                     </button>
                     {session.completedFull && (
                       <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono text-[9px] font-bold uppercase text-emerald-300">
-                        Full 10m
+                        Mastered
                       </span>
                     )}
                   </div>

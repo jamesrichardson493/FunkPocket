@@ -1,4 +1,4 @@
-import type { FunkRoutine, PillarId, PillarMeta, ProgressState } from '../../types/funk';
+import type { FunkLesson, FunkRoutine, PillarId, PillarMeta, ProgressState } from '../../types/funk';
 import { ENGINE_ROUTINES } from './pillar1Engine';
 import { CLASSIC_ROUTINES } from './pillar2Classic';
 import { SYNCOPATION_ROUTINES } from './pillar3Syncopation';
@@ -76,26 +76,89 @@ export const ALL_ROUTINES: FunkRoutine[] = [
   ...STAMINA_ROUTINES,
 ];
 
+/** Module series metadata alias used for grouping single lessons in the Library. */
+export const ALL_MODULES: FunkRoutine[] = ALL_ROUTINES;
+
+/**
+ * Deterministic flat list of all 120 standalone single-topic lessons (30 series × 4 parts).
+ * Every lesson owns one focused screen and can be independently checked off as mastered.
+ */
+export const ALL_LESSONS: FunkLesson[] = (() => {
+  let num = 1;
+  const lessons: FunkLesson[] = [];
+  for (const routine of ALL_ROUTINES) {
+    for (const stage of routine.stages) {
+      lessons.push({
+        id: stage.id,
+        lessonNumber: num++,
+        moduleId: routine.id,
+        moduleTitle: routine.title,
+        moduleSubtitle: routine.subtitle,
+        partNumber: stage.stageNumber,
+        pillar: routine.pillar,
+        level: routine.level,
+        difficulty: stage.difficulty,
+        title: stage.title,
+        keyCenter: routine.keyCenter,
+        chordSummary: routine.chordSummary,
+        targetBpm: stage.targetBpm,
+        recommendedDurationSec: stage.durationSec,
+        recommendedSubdivision: stage.recommendedSubdivision,
+        swingDefault: routine.swingDefault,
+        focusTag: stage.focusTag,
+        coachingTip: stage.coachingTip,
+        measures: stage.measures,
+      });
+    }
+  }
+  return lessons;
+})();
+
+const LESSON_INDEX_BY_ID = new Map<string, number>(
+  ALL_LESSONS.map((lesson, idx) => [lesson.id, idx])
+);
+
 export function getRoutineById(id: string): FunkRoutine | undefined {
   return ALL_ROUTINES.find((r) => r.id === id);
 }
 
+export function getLessonById(id: string): FunkLesson | undefined {
+  const idx = LESSON_INDEX_BY_ID.get(id);
+  return idx !== undefined ? ALL_LESSONS[idx] : undefined;
+}
+
+export function getPrevLesson(id: string): FunkLesson | undefined {
+  const idx = LESSON_INDEX_BY_ID.get(id);
+  if (idx === undefined || idx <= 0) return undefined;
+  return ALL_LESSONS[idx - 1];
+}
+
+export function getNextLesson(id: string): FunkLesson | undefined {
+  const idx = LESSON_INDEX_BY_ID.get(id);
+  if (idx === undefined || idx >= ALL_LESSONS.length - 1) return undefined;
+  return ALL_LESSONS[idx + 1];
+}
+
+export function getLessonsForModule(moduleId: string): FunkLesson[] {
+  return ALL_LESSONS.filter((l) => l.moduleId === moduleId);
+}
+
 /**
- * Recommends the next progressive 10-minute routine:
- * picks the first uncompleted routine in order, or cycles through the least-recently practiced one.
+ * Recommends the next single lesson to master:
+ * returns the first uncompleted lesson in order, or cycles through the least-recently practiced one.
  */
-export function pickDailyRoutine(progress: ProgressState): FunkRoutine {
-  const completedSet = new Set(progress.completedRoutineIds);
-  const nextUncompleted = ALL_ROUTINES.find((r) => !completedSet.has(r.id));
+export function pickNextLesson(progress: ProgressState): FunkLesson {
+  const completedSet = new Set(progress.completedLessonIds);
+  const nextUncompleted = ALL_LESSONS.find((l) => !completedSet.has(l.id));
   if (nextUncompleted) return nextUncompleted;
 
-  if (progress.sessions.length === 0) return ALL_ROUTINES[0];
+  if (progress.sessions.length === 0) return ALL_LESSONS[0];
 
   const lastPlayed: Record<string, number> = {};
   for (const s of progress.sessions) {
-    lastPlayed[s.routineId] = Math.max(lastPlayed[s.routineId] ?? 0, s.timestamp);
+    lastPlayed[s.lessonId] = Math.max(lastPlayed[s.lessonId] ?? 0, s.timestamp);
   }
-  return [...ALL_ROUTINES].sort(
+  return [...ALL_LESSONS].sort(
     (a, b) => (lastPlayed[a.id] ?? 0) - (lastPlayed[b.id] ?? 0)
   )[0];
 }

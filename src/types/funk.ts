@@ -63,7 +63,7 @@ export interface RoutineStage {
   id: string;
   stageNumber: 1 | 2 | 3 | 4;
   title: string;
-  durationSec: number; // 120, 150, 180, 150 => sum = 600s (10:00)
+  durationSec: number;
   difficulty: 1 | 2 | 3 | 4;
   targetBpm: number;
   recommendedSubdivision: SubdivisionMode;
@@ -72,6 +72,9 @@ export interface RoutineStage {
   measures: FunkMeasure[];
 }
 
+/**
+ * Authoring/grouping container for a 4-part module series (30 series × 4 = 120 standalone lessons).
+ */
 export interface FunkRoutine {
   id: string;
   pillar: PillarId;
@@ -85,9 +88,34 @@ export interface FunkRoutine {
   stages: [RoutineStage, RoutineStage, RoutineStage, RoutineStage];
 }
 
+/**
+ * Standalone single-topic lesson — one focused screen, independently checkable as mastered.
+ */
+export interface FunkLesson {
+  id: string; // e.g. 'PE-01-S1'
+  lessonNumber: number; // 1..120
+  moduleId: string; // e.g. 'PE-01'
+  moduleTitle: string;
+  moduleSubtitle: string;
+  partNumber: 1 | 2 | 3 | 4;
+  pillar: PillarId;
+  level: 1 | 2 | 3 | 4 | 5;
+  difficulty: 1 | 2 | 3 | 4;
+  title: string;
+  keyCenter: string;
+  chordSummary: string;
+  targetBpm: number;
+  recommendedDurationSec: number;
+  recommendedSubdivision: SubdivisionMode;
+  swingDefault?: number;
+  focusTag: string;
+  coachingTip: string;
+  measures: FunkMeasure[];
+}
+
 export interface PracticeSessionRecord {
   id: string;
-  routineId: string;
+  lessonId: string;
   dateIso: string; // YYYY-MM-DD
   timestamp: number;
   durationSec: number;
@@ -97,8 +125,8 @@ export interface PracticeSessionRecord {
 
 export interface ProgressState {
   personalBests: Record<string, number>;
-  completedRoutineIds: string[];
-  favoriteRoutineIds: string[];
+  completedLessonIds: string[];
+  favoriteLessonIds: string[];
   totalPracticeSec: number;
   sessions: PracticeSessionRecord[];
   streakDays: number;

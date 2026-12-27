@@ -1,16 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BarChart3, Gauge, Guitar, Library } from 'lucide-react';
-import type { AppView, FunkRoutine, ProgressState } from './types/funk';
+import type { AppView, FunkLesson, ProgressState } from './types/funk';
 import { FunkAudioEngine } from './audio/FunkAudioEngine';
-import { ALL_ROUTINES, getRoutineById } from './data/routines';
+import {
+  ALL_LESSONS,
+  getLessonById,
+  getNextLesson,
+  getPrevLesson,
+  pickNextLesson,
+} from './data/routines';
 import {
   loadProgress,
-  recordSession,
+  recordLessonSession,
   saveProgress,
-  toggleFavorite,
-  updatePersonalBest,
+  toggleFavoriteLesson,
+  toggleLessonCompleted,
+  updateLessonPersonalBest,
 } from './utils/storage';
-import { RoutineLibrary } from './components/RoutineLibrary';
+import { LessonLibrary } from './components/LessonLibrary';
 import { PracticeStudio } from './components/PracticeStudio';
 import { MetronomeLabView } from './components/MetronomeLabView';
 import { ProgressView } from './components/ProgressView';
@@ -22,9 +29,11 @@ export default function App() {
   }
   const engine = engineRef.current;
 
-  const [view, setView] = useState<AppView>('library');
-  const [activeRoutine, setActiveRoutine] = useState<FunkRoutine>(ALL_ROUTINES[0]);
   const [progress, setProgress] = useState<ProgressState>(() => loadProgress());
+  const [view, setView] = useState<AppView>('library');
+  const [activeLesson, setActiveLesson] = useState<FunkLesson>(() =>
+    pickNextLesson(loadProgress())
+  );
 
   useEffect(() => {
     saveProgress(progress);
@@ -36,10 +45,10 @@ export default function App() {
     };
   }, [engine]);
 
-  const handleSelectRoutine = useCallback(
-    (routine: FunkRoutine) => {
+  const handleSelectLesson = useCallback(
+    (lesson: FunkLesson) => {
       engine.stop();
-      setActiveRoutine(routine);
+      setActiveLesson(lesson);
       setView('studio');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
@@ -53,33 +62,45 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleToggleFavorite = useCallback((routineId: string) => {
-    setProgress((prev) => toggleFavorite(prev, routineId));
+  const handleToggleCompleted = useCallback((lessonId: string) => {
+    setProgress((prev) => toggleLessonCompleted(prev, lessonId));
+  }, []);
+
+  const handleToggleFavorite = useCallback((lessonId: string) => {
+    setProgress((prev) => toggleFavoriteLesson(prev, lessonId));
   }, []);
 
   const handleLogSession = useCallback(
-    (params: { durationSec: number; maxBpm: number; completedFull: boolean }) => {
+    (params: { durationSec: number; maxBpm: number; markCompleted: boolean }) => {
       setProgress((prev) =>
-        recordSession(prev, {
-          routineId: activeRoutine.id,
+        recordLessonSession(prev, {
+          lessonId: activeLesson.id,
           durationSec: params.durationSec,
           maxBpm: params.maxBpm,
-          completedFull: params.completedFull,
+          markCompleted: params.markCompleted,
         })
       );
     },
-    [activeRoutine.id]
+    [activeLesson.id]
   );
 
   const handleSavePb = useCallback(
     (bpm: number) => {
-      setProgress((prev) => updatePersonalBest(prev, activeRoutine.id, bpm));
+      setProgress((prev) => updateLessonPersonalBest(prev, activeLesson.id, bpm));
     },
-    [activeRoutine.id]
+    [activeLesson.id]
   );
 
+  const prevLesson = useMemo(() => getPrevLesson(activeLesson.id), [activeLesson.id]);
+  const nextLesson = useMemo(() => getNextLesson(activeLesson.id), [activeLesson.id]);
+
+  const completedCount = useMemo(() => {
+    const valid = new Set(progress.completedLessonIds);
+    return ALL_LESSONS.filter((l) => valid.has(l.id)).length;
+  }, [progress.completedLessonIds]);
+
   const navItems: { id: AppView; label: string; icon: React.ReactNode }[] = [
-    { id: 'library', label: '30 Routines', icon: <Library className="h-3.5 w-3.5" /> },
+    { id: 'library', label: `${ALL_LESSONS.length} Lessons`, icon: <Library className="h-3.5 w-3.5" /> },
     { id: 'studio', label: 'Practice Studio', icon: <Guitar className="h-3.5 w-3.5" /> },
     { id: 'lab', label: '150° Groove Lab', icon: <Gauge className="h-3.5 w-3.5" /> },
     { id: 'progress', label: 'Progress', icon: <BarChart3 className="h-3.5 w-3.5" /> },
@@ -131,7 +152,7 @@ export default function App() {
 
           <div className="hidden items-center gap-3 font-mono text-[11px] text-[#9b8db2] md:flex">
             <span className="rounded-lg border border-[#262033] bg-[#16131d] px-2.5 py-1 tabular-nums">
-              {progress.completedRoutineIds.length}/{ALL_ROUTINES.length} Mastered
+              <span className="font-bold text-emerald-300">{completedCount}</span>/{ALL_LESSONS.length} Mastered
             </span>
             {progress.streakDays > 0 && (
               <span className="rounded-lg border border-amber-500/30 bg-amber-500/12 px-2.5 py-1 text-amber-200 tabular-nums">
@@ -145,9 +166,10 @@ export default function App() {
       {/* Main Content */}
       <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
         {view === 'library' && (
-          <RoutineLibrary
+          <LessonLibrary
             progress={progress}
-            onSelectRoutine={handleSelectRoutine}
+            onSelectLesson={handleSelectLesson}
+            onToggleCompleted={handleToggleCompleted}
             onToggleFavorite={handleToggleFavorite}
           />
         )}
@@ -155,13 +177,19 @@ export default function App() {
         {view === 'studio' && (
           <PracticeStudio
             engine={engine}
-            routine={activeRoutine}
-            isFavorite={progress.favoriteRoutineIds.includes(activeRoutine.id)}
-            personalBestBpm={progress.personalBests[activeRoutine.id]}
+            lesson={activeLesson}
+            totalLessonCount={ALL_LESSONS.length}
+            isCompleted={progress.completedLessonIds.includes(activeLesson.id)}
+            isFavorite={progress.favoriteLessonIds.includes(activeLesson.id)}
+            personalBestBpm={progress.personalBests[activeLesson.id]}
+            prevLesson={prevLesson}
+            nextLesson={nextLesson}
             onBack={() => handleSwitchView('library')}
-            onToggleFavorite={() => handleToggleFavorite(activeRoutine.id)}
-            onLogSession={handleLogSession}
+            onSelectLesson={handleSelectLesson}
+            onToggleCompleted={() => handleToggleCompleted(activeLesson.id)}
+            onToggleFavorite={() => handleToggleFavorite(activeLesson.id)}
             onSavePersonalBest={handleSavePb}
+            onLogSession={handleLogSession}
           />
         )}
 
@@ -171,9 +199,9 @@ export default function App() {
           <ProgressView
             progress={progress}
             onImportProgress={(next) => setProgress(next)}
-            onSelectRoutineId={(id) => {
-              const found = getRoutineById(id);
-              if (found) handleSelectRoutine(found);
+            onSelectLessonId={(id) => {
+              const found = getLessonById(id);
+              if (found) handleSelectLesson(found);
             }}
           />
         )}
