@@ -3,6 +3,7 @@ import {
   computeUpdatedStreak,
   createEmptyProgress,
   exportProgressJson,
+  importAndMergeProgressJson,
   importProgressJson,
   mergeProgress,
   recordLessonSession,
@@ -136,5 +137,64 @@ describe('single-lesson progress storage helpers', () => {
     const json = exportProgressJson(p);
     const restored = importProgressJson(json);
     expect(restored).toEqual(p);
+  });
+
+  it('smart-merges disjoint device backups idempotently and unwraps unified Hub bundles', () => {
+    let deviceA = createEmptyProgress();
+    deviceA = toggleFavoriteLesson(deviceA, 'PE-01-S1');
+    deviceA = recordLessonSession(deviceA, {
+      lessonId: 'PE-01-S1',
+      durationSec: 180,
+      maxBpm: 92,
+      markCompleted: true,
+      now: new Date('2026-12-26T10:00:00'),
+    });
+
+    let deviceB = createEmptyProgress();
+    deviceB = toggleFavoriteLesson(deviceB, 'CF-01-S2');
+    deviceB = updateLessonPersonalBest(deviceB, 'PE-01-S1', 108);
+    deviceB = recordLessonSession(deviceB, {
+      lessonId: 'CF-01-S2',
+      durationSec: 240,
+      maxBpm: 112,
+      markCompleted: true,
+      now: new Date('2026-12-27T10:00:00'),
+    });
+
+    const exportedB = exportProgressJson(deviceB);
+    expect(JSON.parse(exportedB).appId).toBe('funkpocket');
+
+    const mergedOnce = importAndMergeProgressJson(deviceA, exportedB);
+    expect(mergedOnce.completedLessonIds).toEqual(['PE-01-S1', 'CF-01-S2']);
+    expect(mergedOnce.favoriteLessonIds).toEqual(['PE-01-S1', 'CF-01-S2']);
+    expect(mergedOnce.personalBests['PE-01-S1']).toBe(108);
+    expect(mergedOnce.totalPracticeSec).toBe(420);
+    expect(mergedOnce.sessions).toHaveLength(2);
+    expect(mergedOnce.streakDays).toBe(2);
+
+    // Idempotent re-import
+    const mergedTwice = importAndMergeProgressJson(mergedOnce, exportedB);
+    expect(mergedTwice.totalPracticeSec).toBe(420);
+    expect(mergedTwice.sessions).toHaveLength(2);
+
+    // Unwraps unified Hub bundle
+    const hubBundle = JSON.stringify({
+      bundleType: 'guitar-practice-hub-backup',
+      version: 1,
+      apps: {
+        funkpocket: {
+          completedLessonIds: ['IG-01-S1'],
+          favoriteLessonIds: [],
+          personalBests: { 'IG-01-S1': 116 },
+          totalPracticeSec: 120,
+          sessions: [],
+          streakDays: 1,
+          lastPracticeDate: '2026-12-28',
+        },
+      },
+    });
+    const fromBundle = importAndMergeProgressJson(mergedTwice, hubBundle);
+    expect(fromBundle.completedLessonIds).toEqual(['PE-01-S1', 'CF-01-S2', 'IG-01-S1']);
+    expect(fromBundle.streakDays).toBe(3);
   });
 });
